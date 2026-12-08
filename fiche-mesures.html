@@ -1,0 +1,44 @@
+<!DOCTYPE html>
+<html lang="fr"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1"><meta name="author" content="Darlith Rolin">
+<title>Fiche de mesures VSAT</title>
+<style>
+body{font-family:Arial,sans-serif;color:#1d2733;margin:0;padding:16px;font-size:13px}
+h1{font-size:22px;margin:0 0 2px}p{margin:0 0 10px;color:#5b6670}
+table{width:100%;border-collapse:collapse;margin-bottom:8px}
+th{background:#0b6e99;color:#fff;text-align:left;padding:5px 8px;font-size:13px}
+td{border:1px solid #b9c6cf;padding:0 6px;height:30px;width:25%}
+td.l{background:#eef3f6;color:#1d2733}
+.sig td{height:70px;vertical-align:top;padding-top:4px}
+button{padding:8px 14px;border-radius:6px;border:1px solid #0b6e99;background:#0b6e99;color:#fff;font-size:14px;margin-bottom:12px;cursor:pointer}
+@media print{button{display:none}body{padding:0}@page{size:A4;margin:12mm}}
+</style></head><body>
+<button onclick="window.print()">Imprimer ou enregistrer en PDF</button>
+<h1>Fiche de mesures VSAT</h1><p>Installation ou dépannage. Une fiche par intervention.</p>
+<table><tr><th colspan="4">Intervention</th></tr>
+<tr><td class="l">Date</td><td></td><td class="l">Technicien</td><td></td></tr>
+<tr><td class="l">Client</td><td></td><td class="l">Téléphone client</td><td></td></tr>
+<tr><td class="l">Site (ville, quartier)</td><td></td><td class="l">Installation / dépannage</td><td></td></tr></table>
+<table><tr><th colspan="4">Site et satellite</th></tr>
+<tr><td class="l">Latitude</td><td></td><td class="l">Longitude</td><td></td></tr>
+<tr><td class="l">Satellite (position)</td><td></td><td class="l">Fréquence balise</td><td></td></tr>
+<tr><td class="l">Modèle de modem</td><td></td><td class="l">N° de série modem</td><td></td></tr>
+<tr><td class="l">BUC (puissance, OL)</td><td></td><td class="l">LNB (OL)</td><td></td></tr>
+<tr><td class="l">Antenne (diamètre, offset)</td><td></td><td class="l">Longueur et type IFL</td><td></td></tr></table>
+<table><tr><th colspan="4">Pointage</th></tr>
+<tr><td class="l">Azimut calculé</td><td></td><td class="l">Azimut réglé</td><td></td></tr>
+<tr><td class="l">Élévation calculée</td><td></td><td class="l">Élévation sur monture</td><td></td></tr>
+<tr><td class="l">Skew calculé</td><td></td><td class="l">Skew final</td><td></td></tr></table>
+<table><tr><th colspan="4">Mesures</th></tr>
+<tr><td class="l">Es/No avant</td><td></td><td class="l">Es/No après</td><td></td></tr>
+<tr><td class="l">C/N avant (RBW)</td><td></td><td class="l">C/N après (RBW)</td><td></td></tr>
+<tr><td class="l">Puissance TX</td><td></td><td class="l">MODCOD en service</td><td></td></tr>
+<tr><td class="l">Tension LNB</td><td></td><td class="l">Météo pendant la mesure</td><td></td></tr></table>
+<table><tr><th colspan="4">Cross-pol</th></tr>
+<tr><td class="l">Heure</td><td></td><td class="l">Agent NOC</td><td></td></tr>
+<tr><td class="l">Isolation obtenue (dB)</td><td></td><td class="l">Puissance de la CW</td><td></td></tr></table>
+<table><tr><th colspan="4">Actions et pièces</th></tr>
+<tr><td class="l">Actions réalisées</td><td colspan="3"></td></tr>
+<tr><td class="l">Pièces changées (réf.)</td><td colspan="3"></td></tr>
+<tr><td class="l">Photos prises (nombre)</td><td></td><td class="l">Ticket NOC</td><td></td></tr></table>
+<table class="sig"><tr><td>Signature du technicien</td><td>Nom et signature du client</td></tr></table>
+</body></html>
