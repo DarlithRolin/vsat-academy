@@ -1,0 +1,170 @@
+<!DOCTYPE html>
+<html lang="fr">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta name="author" content="Darlith Rolin">
+<title>Simulateur de pointage VSAT</title>
+<link rel="stylesheet" href="style.css">
+</head>
+<body>
+<div class="wrap">
+  <h1>Simulateur de pointage</h1>
+  <p class="sub">Antenne offset 1,2 m en bande Ku. Trouvez le bon satellite à l'analyseur de spectre, puis affinez jusqu'au maximum.</p>
+
+  <div class="card">
+    <div class="row" style="align-items:flex-end">
+      <div><label for="site">Site</label>
+        <select id="site">
+          <option value="4.05,9.70">Douala</option>
+          <option value="3.87,11.52">Yaoundé</option>
+          <option value="9.30,13.40">Garoua</option>
+          <option value="10.59,14.32">Maroua</option>
+        </select></div>
+      <div><label for="sat">Satellite cible</label>
+        <select id="sat">
+          <option value="21.5">21,5° E</option>
+          <option value="36">36,0° E</option>
+          <option value="7">7,0° E</option>
+          <option value="-5">5,0° O</option>
+        </select></div>
+      <div><button class="primary" id="new" style="width:100%">Nouvelle installation</button></div>
+    </div>
+    <div class="msg" id="fiche"></div>
+  </div>
+
+  <div class="card" style="margin-top:12px">
+    <h2>Analyseur de spectre</h2>
+    <canvas id="spec" width="900" height="330"></canvas>
+    <div class="out" style="margin-top:8px">
+      <span>Niveau à 11 452 MHz (balise cible)</span><b id="lvl"></b>
+      <span>C/N balise</span><b id="cn"></b>
+    </div>
+  </div>
+
+  <div class="grid" style="margin-top:12px">
+    <div class="card">
+      <h2>Azimut (lecture boussole)</h2>
+      <div class="big" id="azv"></div>
+      <input type="range" id="azr" step="0.1">
+      <div class="btns" style="margin-top:6px">
+        <button data-a="-1">−1°</button><button data-a="-0.1">−0,1°</button><button data-a="0.1">+0,1°</button><button data-a="1">+1°</button>
+      </div>
+    </div>
+    <div class="card">
+      <h2>Élévation (lecture monture)</h2>
+      <div class="big" id="elv"></div>
+      <input type="range" id="elr" step="0.1">
+      <div class="btns" style="margin-top:6px">
+        <button data-e="-1">−1°</button><button data-e="-0.1">−0,1°</button><button data-e="0.1">+0,1°</button><button data-e="1">+1°</button>
+      </div>
+    </div>
+  </div>
+
+  <div class="card" style="margin-top:12px">
+    <h2>Modem</h2>
+    <div class="out"><span>Verrouillage réception</span><b id="lock"></b><span>Es/No</span><b id="esno"></b></div>
+    <div class="msg" id="hint"></div>
+  </div>
+  <p class="foot">Simulation pédagogique : diagramme d'une ouverture de 1,2 m à 11,45 GHz, satellites voisins espacés de 2°, erreur de boussole et de monture tirée au hasard. · VSAT Expert Academy</p>
+</div>
+<script src="geo.js"></script>
+<script>
+const $ = id => document.getElementById(id);
+const fmt = (v, d = 1) => v.toLocaleString('fr-FR', { minimumFractionDigits: d, maximumFractionDigits: d });
+const D = 1.2, F = 11.45, OFFSET = 22.3;
+const F0 = 11100, F1 = 11800; // MHz affichés
+// Satellites : décalage en longitude par rapport à la cible, balise et porteuses (MHz, largeur MHz, niveau relatif dB)
+const SATS = [
+  { dl: 0, name: 'Cible', beacon: 11452, carriers: [[11180, 30, -2], [11262, 24, -1], [11575, 36, 0], [11690, 18, -3]] },
+  { dl: -2, name: 'Voisin O', beacon: 11205, carriers: [[11330, 30, 0], [11500, 30, -1], [11740, 24, -2]] },
+  { dl: 2, name: 'Voisin E', beacon: 11701, carriers: [[11140, 24, -1], [11390, 36, 0], [11520, 30, -2]] },
+  { dl: -4, name: 'Voisin OO', beacon: 11290, carriers: [[11600, 36, 0], [11225, 30, -1]] },
+  { dl: 4, name: 'Voisin EE', beacon: 11610, carriers: [[11300, 36, -1], [11480, 18, 0]] }
+];
+let S = {};
+function rnd(a, b) { return a + Math.random() * (b - a); }
+function setup() {
+  const [lat, lon] = $('site').value.split(',').map(Number), satLon = +$('sat').value;
+  const t = GEO.pointing(lat, lon, satLon);
+  S = { lat, lon, satLon, t, compassErr: rnd(-3, 3) * (Math.random() < .5 ? 1 : -1), mountErr: rnd(-1.5, 1.5), locked: false, done: false };
+  S.sats = SATS.map(s => Object.assign({}, s, GEO.pointing(lat, lon, satLon + s.dl)));
+  // Lecture affichée = valeur vraie + erreur ; on part d'un pointage approximatif
+  S.az = Math.round((t.az + S.compassErr + rnd(-8, 8)) * 10) / 10;
+  S.el = Math.round((t.el - OFFSET + S.mountErr + rnd(-3, 3)) * 10) / 10;
+  $('azr').min = Math.floor(t.az - 30); $('azr').max = Math.ceil(t.az + 30);
+  $('elr').min = Math.floor(t.el - OFFSET - 12); $('elr').max = Math.min(90 - OFFSET, Math.ceil(t.el - OFFSET + 8));
+  $('fiche').innerHTML = '<b>Fiche d\'installation.</b> Satellite à ' + fmt(Math.abs(satLon)) + '° ' + (satLon >= 0 ? 'E' : 'O') +
+    ', balise <b>11 452 MHz</b>. Valeurs calculées : azimut <b>' + fmt(t.az) + '°</b>, élévation <b>' + fmt(t.el) +
+    '°</b>, soit <b>' + fmt(t.el - OFFSET) + '°</b> sur la monture offset 22,3°. Les satellites voisins sont à 2° et 4° de part et d\'autre.';
+  sync();
+}
+// Direction réelle visée par l'antenne
+function trueAim() { return { az: S.az - S.compassErr, el: S.el + OFFSET - S.mountErr }; }
+function gainTo(s) { const a = trueAim(); return GEO.patternDb(GEO.angleBetween(a.az, a.el, s.az, s.el), D, F); }
+function specDbm(f, gains) {
+  let p = Math.pow(10, -78 / 10);
+  S.sats.forEach((s, i) => {
+    const g = gains[i];
+    const b = Math.exp(-Math.pow((f - s.beacon) / 0.9, 2));
+    p += b * Math.pow(10, (-44 + g) / 10);
+    s.carriers.forEach(([fc, bw, rel]) => {
+      const x = Math.abs(f - fc) / (bw / 2);
+      if (x < 1.15) { const sh = x < 0.85 ? 1 : Math.pow(Math.cos((x - 0.85) / 0.3 * Math.PI / 2), 2); p += sh * Math.pow(10, (-58 + rel + g) / 10); }
+    });
+  });
+  return 10 * Math.log10(p);
+}
+function draw() {
+  const c = $('spec'), x = c.getContext('2d'), W = c.width, H = c.height, top = -40, bot = -85;
+  const gains = S.sats.map(gainTo);
+  x.fillStyle = '#0c1418'; x.fillRect(0, 0, W, H);
+  x.strokeStyle = '#1e2d33'; x.lineWidth = 1; x.font = '13px sans-serif'; x.fillStyle = '#6f8790';
+  for (let d = top; d >= bot; d -= 5) { const y = (top - d) / (top - bot) * (H - 30) + 5; x.beginPath(); x.moveTo(40, y); x.lineTo(W, y); x.stroke(); if (d % 10 === 0) x.fillText(d, 4, y + 4); }
+  for (let f = 11100; f <= 11800; f += 100) { const xx = 40 + (f - F0) / (F1 - F0) * (W - 40); x.beginPath(); x.moveTo(xx, 5); x.lineTo(xx, H - 25); x.stroke(); x.fillText(f, xx - 16, H - 8); }
+  x.strokeStyle = '#4ee08a'; x.lineWidth = 1.6; x.beginPath();
+  for (let i = 0; i <= W - 40; i++) {
+    const f = F0 + i / (W - 40) * (F1 - F0);
+    const v = specDbm(f, gains) + (Math.random() - .5) * 1.6;
+    const y = (top - Math.max(bot, Math.min(top, v))) / (top - bot) * (H - 30) + 5;
+    i ? x.lineTo(40 + i, y) : x.moveTo(40, y);
+  }
+  x.stroke();
+  // Marqueur balise
+  const mx = 40 + (11452 - F0) / (F1 - F0) * (W - 40);
+  x.strokeStyle = '#f2c14e'; x.setLineDash([4, 4]); x.beginPath(); x.moveTo(mx, 5); x.lineTo(mx, H - 25); x.stroke(); x.setLineDash([]);
+  x.fillStyle = '#f2c14e'; x.fillText('Mkr 11 452', mx + 4, 18);
+  x.fillStyle = '#6f8790'; x.fillText('dBm', W - 40, 18);
+  return gains;
+}
+function sync() {
+  $('azr').value = S.az; $('elr').value = S.el;
+  $('azv').textContent = fmt(S.az) + '°'; $('elv').textContent = fmt(S.el) + '°';
+}
+function evaluate(gains) {
+  const level = specDbm(11452, gains), cn = level - (-78);
+  $('lvl').textContent = fmt(level) + ' dBm'; $('cn').textContent = fmt(Math.max(0, cn)) + ' dB';
+  const a = trueAim(), off = GEO.angleBetween(a.az, a.el, S.sats[0].az, S.sats[0].el);
+  const esno = 14.5 + gains[0];
+  const strongest = gains.indexOf(Math.max(...gains));
+  let lock = esno > 2 && off < 0.9;
+  $('lock').innerHTML = lock ? '<span class="pill ok">Oui</span>' : '<span class="pill bad">Non</span>';
+  $('esno').textContent = lock ? fmt(esno) + ' dB' : '—';
+  let h;
+  if (lock && off < 0.12) { h = '<span class="pill ok">Pointage optimal</span> Es/No ' + fmt(esno) + ' dB. Serrez les écrous sans bouger l\'antenne, puis relevez la valeur après serrage.'; }
+  else if (lock) h = 'Le modem est verrouillé. Continuez à affiner par pas de 0,1° sur chaque axe : visez le maximum d\'Es/No.';
+  else if (Math.max(...gains) > -20 && strongest !== 0) h = 'Vous voyez un satellite, mais la balise à 11 452 MHz n\'apparaît pas : ce n\'est pas le bon. Les voisins sont à 2° : continuez le balayage en azimut.';
+  else if (gains[0] > -30 && off > 0.9) h = 'Petite remontée sur 11 452 MHz : probablement un lobe secondaire. Le lobe principal est plus fort, continuez dans le même sens ou revenez de l\'autre côté.';
+  else h = 'Aucun signal utile. Réglez l\'élévation proche de la valeur calculée, puis balayez lentement l\'azimut.';
+  $('hint').innerHTML = h;
+}
+function tick() { const g = draw(); evaluate(g); }
+document.querySelectorAll('[data-a]').forEach(b => b.onclick = () => { S.az = Math.round((S.az + +b.dataset.a) * 10) / 10; sync(); });
+document.querySelectorAll('[data-e]').forEach(b => b.onclick = () => { S.el = Math.round((S.el + +b.dataset.e) * 10) / 10; sync(); });
+$('azr').oninput = () => { S.az = +$('azr').value; sync(); };
+$('elr').oninput = () => { S.el = +$('elr').value; sync(); };
+$('new').onclick = setup; $('site').onchange = setup; $('sat').onchange = setup;
+setup(); setInterval(tick, 120);
+</script>
+</body>
+</html>

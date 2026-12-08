@@ -1,0 +1,113 @@
+<!DOCTYPE html>
+<html lang="fr">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta name="author" content="Darlith Rolin">
+<title>Simulateur de cross-pol</title>
+<link rel="stylesheet" href="style.css">
+</head>
+<body>
+<div class="wrap">
+  <h1>Simulateur de cross-pol</h1>
+  <p class="sub">Le NOC regarde votre porteuse sur les deux polarisations. Tournez le feed jusqu'à une isolation d'au moins 30 dB.</p>
+
+  <div class="card">
+    <h2>Procédure</h2>
+    <div class="btns">
+      <button id="call" class="primary">1. Appeler le NOC</button>
+      <button id="cw" disabled>2. Émettre la porteuse pure (CW)</button>
+      <button id="stop" disabled>3. Couper l'émission</button>
+      <button id="reset">Nouvel exercice</button>
+    </div>
+    <div class="msg" id="noc">Antenne pointée, modem verrouillé en réception. Avant toute émission, il faut l'accord du NOC.</div>
+  </div>
+
+  <div class="grid" style="margin-top:12px">
+    <div class="card"><h2>Copolaire (vue NOC)</h2><canvas id="co" width="440" height="200"></canvas><div class="out" style="margin-top:6px"><span>Niveau</span><b id="colv">—</b></div></div>
+    <div class="card"><h2>Polarisation croisée (vue NOC)</h2><canvas id="xp" width="440" height="200"></canvas><div class="out" style="margin-top:6px"><span>Niveau</span><b id="xplv">—</b></div></div>
+  </div>
+
+  <div class="card" style="margin-top:12px">
+    <h2>Rotation du feed</h2>
+    <div class="row" style="align-items:center">
+      <div class="big" id="rot"></div>
+      <div><span>Isolation mesurée</span><div class="big" id="iso">—</div></div>
+    </div>
+    <input type="range" id="rr" min="-45" max="45" step="0.1">
+    <div class="btns" style="margin-top:6px">
+      <button data-r="-5">−5°</button><button data-r="-1">−1°</button><button data-r="-0.2">−0,2°</button>
+      <button data-r="0.2">+0,2°</button><button data-r="1">+1°</button><button data-r="5">+5°</button>
+    </div>
+    <p class="note">Isolation ≈ −20 log₁₀(tan Δ), limitée par la pureté de polarisation propre de l'antenne (environ 38 dB ici). À 30 dB, l'erreur de rotation est inférieure à 2°.</p>
+  </div>
+  <p class="foot">Simulation pédagogique. La procédure réelle suit les consignes de votre opérateur. · VSAT Expert Academy</p>
+</div>
+<script>
+const $ = id => document.getElementById(id);
+const fmt = (v, d = 1) => v.toLocaleString('fr-FR', { minimumFractionDigits: d, maximumFractionDigits: d });
+let S;
+function reset() {
+  S = { target: (Math.random() * 50 - 25), rot: 0, auth: false, tx: false, done: false, lastIso: null };
+  S.rot = Math.round((S.target + (Math.random() < .5 ? -1 : 1) * (6 + Math.random() * 10)) * 10) / 10;
+  $('cw').disabled = true; $('stop').disabled = true; $('call').disabled = false;
+  $('noc').textContent = 'Antenne pointée, modem verrouillé en réception. Avant toute émission, il faut l\'accord du NOC.';
+  sync();
+}
+function levels() {
+  const d = (S.rot - S.target) * Math.PI / 180, P = -45;
+  const co = P + 20 * Math.log10(Math.abs(Math.cos(d)));
+  const leak = Math.pow(Math.sin(d), 2) + Math.pow(10, -38 / 10);
+  const xp = P + 10 * Math.log10(leak);
+  return { co, xp, iso: co - xp };
+}
+function trace(id, lvl, on) {
+  const c = $(id), x = c.getContext('2d'), W = c.width, H = c.height, top = -40, bot = -95;
+  x.fillStyle = '#0c1418'; x.fillRect(0, 0, W, H);
+  x.strokeStyle = '#1e2d33';
+  for (let d = top; d >= bot; d -= 10) { const y = (top - d) / (top - bot) * H; x.beginPath(); x.moveTo(0, y); x.lineTo(W, y); x.stroke(); }
+  x.strokeStyle = '#4ee08a'; x.lineWidth = 1.6; x.beginPath();
+  for (let i = 0; i < W; i++) {
+    const f = (i - W / 2) / 6;
+    let p = Math.pow(10, -88 / 10);
+    if (on) p += Math.exp(-f * f / 0.8) * Math.pow(10, lvl / 10);
+    const v = 10 * Math.log10(p) + (Math.random() - .5) * 2;
+    const y = (top - Math.max(bot, Math.min(top, v))) / (top - bot) * H;
+    i ? x.lineTo(i, y) : x.moveTo(0, y);
+  }
+  x.stroke();
+}
+function sync() {
+  $('rr').value = S.rot; $('rot').textContent = fmt(S.rot) + '°';
+  const L = levels();
+  trace('co', L.co, S.tx); trace('xp', L.xp, S.tx);
+  if (S.tx) {
+    $('colv').textContent = fmt(L.co) + ' dBm'; $('xplv').textContent = fmt(L.xp) + ' dBm'; $('iso').textContent = fmt(L.iso) + ' dB';
+  } else { $('colv').textContent = '—'; $('xplv').textContent = '—'; $('iso').textContent = '—'; }
+}
+function nocTalk() {
+  if (!S.tx) return;
+  const L = levels(), prev = S.lastIso; S.lastIso = L.iso;
+  let m;
+  if (L.iso >= 30) { m = 'NOC : « Isolation ' + fmt(L.iso, 0) + ' dB, c\'est bon. Serrez le feed sans le bouger, je reprends la mesure après serrage, puis coupez la CW. »'; S.done = true; }
+  else if (prev === null) m = 'NOC : « Je vois votre porteuse. Isolation ' + fmt(L.iso, 0) + ' dB. Tournez doucement le feed, je vous guide. »';
+  else if (L.iso > prev + 0.3) m = 'NOC : « Ça s\'améliore, ' + fmt(L.iso, 0) + ' dB. Continuez dans le même sens. »';
+  else if (L.iso < prev - 0.3) m = 'NOC : « Ça se dégrade, ' + fmt(L.iso, 0) + ' dB. Revenez dans l\'autre sens. »';
+  else m = 'NOC : « Stable à ' + fmt(L.iso, 0) + ' dB. »';
+  $('noc').textContent = m;
+}
+$('call').onclick = () => { S.auth = true; $('cw').disabled = false; $('call').disabled = true; $('noc').textContent = 'NOC : « Bonjour. Je vous autorise une CW à 1 450 MHz en bande L, puissance réduite. Lancez quand vous êtes prêt. »'; };
+$('cw').onclick = () => { S.tx = true; S.lastIso = null; $('cw').disabled = true; $('stop').disabled = false; sync(); nocTalk(); };
+$('stop').onclick = () => {
+  S.tx = false; $('stop').disabled = true; sync();
+  $('noc').textContent = S.done ? 'NOC : « Bien reçu, CW coupée. Cross-pol validé, vous pouvez passer en service. »' : 'NOC : « CW coupée, mais l\'isolation n\'était pas suffisante. Rappelez-moi pour reprendre la mesure. »';
+  if (!S.done) { $('call').disabled = false; }
+};
+$('reset').onclick = reset;
+document.querySelectorAll('[data-r]').forEach(b => b.onclick = () => { S.rot = Math.max(-45, Math.min(45, Math.round((S.rot + +b.dataset.r) * 10) / 10)); sync(); nocTalk(); });
+$('rr').oninput = () => { S.rot = +$('rr').value; sync(); };
+$('rr').onchange = nocTalk;
+reset(); setInterval(() => sync(), 200);
+</script>
+</body>
+</html>
