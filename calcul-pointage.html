@@ -1,0 +1,118 @@
+<!DOCTYPE html>
+<html lang="fr">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta name="author" content="Darlith Rolin">
+<title>Calculateur de pointage VSAT</title>
+<link rel="stylesheet" href="style.css">
+</head>
+<body>
+<div class="wrap">
+  <h1>Calculateur de pointage</h1>
+  <p class="sub">Azimut, élévation et polarisation pour un satellite géostationnaire.</p>
+  <div class="grid">
+    <div class="card">
+      <h2>Site</h2>
+      <label for="preset">Ville</label>
+      <select id="preset">
+        <option value="4.05,9.70">Douala</option>
+        <option value="3.87,11.52">Yaoundé</option>
+        <option value="5.48,10.42">Bafoussam</option>
+        <option value="9.30,13.40">Garoua</option>
+        <option value="10.59,14.32">Maroua</option>
+        <option value="12.11,15.04">N'Djamena</option>
+        <option value="0.39,9.45">Libreville</option>
+        <option value="-4.27,15.28">Brazzaville</option>
+        <option value="custom">Autre site (saisir)</option>
+      </select>
+      <div class="row">
+        <div><label for="lat">Latitude (° , sud négatif)</label><input id="lat" type="number" step="0.01" value="4.05"></div>
+        <div><label for="lon">Longitude (° , ouest négatif)</label><input id="lon" type="number" step="0.01" value="9.70"></div>
+      </div>
+      <h2 style="margin-top:14px">Satellite et antenne</h2>
+      <div class="row">
+        <div><label for="sat">Position orbitale (° , ouest négatif)</label><input id="sat" type="number" step="0.1" value="10.0"></div>
+        <div><label for="dec">Déclinaison magnétique (° , est positif)</label><input id="dec" type="number" step="0.1" value="0"></div>
+      </div>
+      <label for="off">Type d'antenne</label>
+      <select id="off">
+        <option value="0">Prime focus (pas d'offset)</option>
+        <option value="17">Offset 17°</option>
+        <option value="22.3" selected>Offset 22,3°</option>
+        <option value="26">Offset 26°</option>
+      </select>
+      <p class="note">Vérifiez la position orbitale auprès de l'opérateur. La déclinaison magnétique du jour se trouve sur le site de la NOAA (calculateur « Magnetic Field »).</p>
+    </div>
+    <div class="card">
+      <h2>Résultat</h2>
+      <canvas id="cv" width="600" height="300"></canvas>
+      <div class="out" style="margin-top:10px">
+        <span>Azimut vrai</span><b id="az"></b>
+        <span>Azimut boussole</span><b id="azm"></b>
+        <span>Élévation</span><b id="el"></b>
+        <span>Élévation à lire sur la monture</span><b id="elm"></b>
+        <span>Polarisation (skew)</span><b id="sk"></b>
+        <span>Distance au satellite</span><b id="rg"></b>
+        <span>Temps de trajet (un sens)</span><b id="dl"></b>
+      </div>
+      <div id="state" class="msg"></div>
+    </div>
+  </div>
+  <p class="foot">Modèle sphérique : écart inférieur à 0,2° avec un calcul sur ellipsoïde. Le pointage fin se fait toujours à la mesure. · VSAT Expert Academy</p>
+</div>
+<script src="geo.js"></script>
+<script>
+const $ = id => document.getElementById(id);
+const fmt = (v, d = 1) => v.toLocaleString('fr-FR', { minimumFractionDigits: d, maximumFractionDigits: d });
+function card(a) { const d = ['N','NE','E','SE','S','SO','O','NO']; return d[Math.round(((a % 360) + 360) % 360 / 45) % 8]; }
+$('preset').onchange = () => {
+  const v = $('preset').value;
+  if (v !== 'custom') { const [a, b] = v.split(','); $('lat').value = a; $('lon').value = b; }
+  calc();
+};
+['lat','lon','sat','dec','off'].forEach(i => $(i).addEventListener('input', () => { if (i==='lat'||i==='lon') $('preset').value='custom'; calc(); }));
+function draw(az, el) {
+  const c = $('cv'), x = c.getContext('2d'), W = c.width, H = c.height;
+  x.clearRect(0, 0, W, H);
+  // Boussole
+  const cx = 150, cy = 150, R = 115;
+  x.strokeStyle = '#2b3a42'; x.lineWidth = 2; x.beginPath(); x.arc(cx, cy, R, 0, 7); x.stroke();
+  x.fillStyle = '#8fa3ad'; x.font = '18px sans-serif'; x.textAlign = 'center'; x.textBaseline = 'middle';
+  [['N',0],['E',90],['S',180],['O',270]].forEach(([t,a]) => { const r = GEO.rad(a); x.fillText(t, cx + Math.sin(r)*(R+0) * .82, cy - Math.cos(r)*R*.82); });
+  const r = GEO.rad(az);
+  x.strokeStyle = '#4ee08a'; x.lineWidth = 5; x.beginPath(); x.moveTo(cx, cy); x.lineTo(cx + Math.sin(r)*R*.95, cy - Math.cos(r)*R*.95); x.stroke();
+  x.fillStyle = '#4ee08a'; x.beginPath(); x.arc(cx, cy, 6, 0, 7); x.fill();
+  x.fillStyle = '#cfe3ea'; x.font = '15px sans-serif'; x.fillText('Azimut ' + fmt(az) + '°', cx, H - 12);
+  // Élévation
+  const ox = 340, oy = 250, L = 210;
+  x.strokeStyle = '#2b3a42'; x.lineWidth = 2; x.beginPath(); x.moveTo(ox, oy); x.lineTo(ox + L, oy); x.stroke();
+  x.beginPath(); x.arc(ox, oy, 80, -GEO.rad(Math.max(el,0)), 0); x.stroke();
+  const e = GEO.rad(Math.max(el, 0));
+  x.strokeStyle = '#4ee08a'; x.lineWidth = 5; x.beginPath(); x.moveTo(ox, oy); x.lineTo(ox + Math.cos(e)*L, oy - Math.sin(e)*L); x.stroke();
+  x.fillStyle = '#cfe3ea'; x.fillText('Élévation ' + fmt(el) + '°', ox + 110, H - 12);
+}
+function calc() {
+  const lat = +$('lat').value, lon = +$('lon').value, sat = +$('sat').value, dec = +$('dec').value, off = +$('off').value;
+  const p = GEO.pointing(lat, lon, sat);
+  let azm = p.az - dec; azm = (azm + 360) % 360;
+  $('az').textContent = fmt(p.az) + '° (' + card(p.az) + ')';
+  $('azm').textContent = fmt(azm) + '°';
+  $('el').textContent = fmt(p.el) + '°';
+  $('elm').textContent = off ? fmt(p.el - off) + '°' : fmt(p.el) + '°';
+  const sens = p.skew >= 0 ? 'sens horaire' : 'sens antihoraire';
+  $('sk').textContent = fmt(Math.abs(p.skew)) + '° ' + sens;
+  $('rg').textContent = Math.round(p.range).toLocaleString('fr-FR') + ' km';
+  $('dl').textContent = fmt(p.delayMs, 0) + ' ms';
+  let s;
+  if (p.el < 0) s = '<span class="pill bad">Invisible</span> Le satellite est sous l\'horizon depuis ce site.';
+  else if (p.el < 10) s = '<span class="pill bad">Très bas</span> Élévation sous 10° : obstacles et bruit du sol, pointage déconseillé.';
+  else if (p.el < 20) s = '<span class="pill warn">Bas</span> Vérifiez le dégagement : arbres, immeubles, pylônes dans l\'axe.';
+  else s = '<span class="pill ok">Visible</span> Polarisation : rotation du feed vue de derrière l\'antenne, en regardant vers le satellite. Affinez ensuite au cross-pol avec le NOC.';
+  $('state').innerHTML = s;
+  draw(p.az, p.el);
+}
+calc();
+</script>
+</body>
+</html>
